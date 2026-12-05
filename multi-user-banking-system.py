@@ -155,7 +155,6 @@ if not st.session_state.show_log_in_form and not st.session_state.show_sign_up_f
         st.rerun()
 
 if st.session_state.show_log_in_form:
-    # Cancel button placed outside the form to avoid layout errors
     if st.button("❌ Cancel Login"):
         st.session_state.show_log_in_form = False
         st.rerun()
