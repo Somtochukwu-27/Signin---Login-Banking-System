@@ -3,16 +3,13 @@ import re
 import hashlib
 import random
 
-
 if "accounts" not in st.session_state:
     st.session_state.accounts = {}
 
 PASSWORD_SALT = "MySuperSecretBankSalt2026!"
 PIN_SALT = "MySuperSecretPinSalt2026!"
 
-
 def hash_password(password):
-    # Combine the user's password with your salt before hashing it
     password = password + PASSWORD_SALT
     return hashlib.sha256(password.encode()).hexdigest()
 
@@ -20,26 +17,30 @@ def hash_pin(pin):
     pin = pin + PIN_SALT
     return hashlib.sha256(pin.encode()).hexdigest()
 
-
 st.title("Multi User Banking System")
 
-# 1. Initialize session state to remember if the user wants to sign up
+# ==================== SIGN UP SECTION ====================
 if "show_sign_up_form" not in st.session_state:
     st.session_state.show_sign_up_form = False
 
 st.subheader("If you Don't have an Account Create One.")
-if st.button("Create an Account"):
-    st.session_state.show_sign_up_form = True  # Flip the switch to show the form
+if not st.session_state.show_sign_up_form and not st.session_state.get("show_log_in_form"):
+    if st.button("Create an Account"):
+        st.session_state.show_sign_up_form = True
+        st.rerun()
 
-
-# 2. Show the form if the switch is True
 if st.session_state.show_sign_up_form:
+    # Cancel button placed outside the form to avoid layout errors
+    if st.button("❌ Cancel Sign Up"):
+        st.session_state.show_sign_up_form = False
+        st.rerun()
+
     with st.form("create_account_form"):
         st.write("Create An Account")
 
         firstname = st.text_input("First Name (Required)").strip()
         lastname = st.text_input("Last Name (Required)").strip()
-        middlename = st.text_input("Middle Name (optional)").strip() # Optional
+        middlename = st.text_input("Middle Name (optional)").strip()
         username = st.text_input("User Name (Required)").strip()
         phonenumber = st.text_input("Phone Number (Required)").strip()
         
@@ -86,23 +87,19 @@ if st.session_state.show_sign_up_form:
         ]
         country = st.selectbox("Select A Country : (required)", available_country).strip()
         available_gender = ["Male", "Female", "Rather not say"]
-        gender = st.selectbox("Gender  (required)", available_gender).strip()
+        gender = st.selectbox("Gender (required)", available_gender).strip()
         
-        password = st.text_input("Create A Password  (required)", type="password").strip()
-        confirm_password = st.text_input("Confirm Password  (required)", type="password").strip()
-        
-        pin = st.text_input("Create Your 4 Digit Pin  (required)", max_chars=4, type="password").strip()
+        password = st.text_input("Create A Password (required)", type="password").strip()
+        confirm_password = st.text_input("Confirm Password (required)", type="password").strip()
+        pin = st.text_input("Create Your 4 Digit Pin (required)", max_chars=4, type="password").strip()
 
-        # Form Submit Button
         submitted = st.form_submit_button("Submit Registration")
 
         if submitted:
-            # Check empty fields
             if not firstname or not lastname or not country or not password or not confirm_password or not gender or not username or not phonenumber or not pin:
                 st.error("Do not leave required inputs empty.")
                 st.stop()
                 
-            # Validate Password length & rules
             if len(password) < 8:
                 st.error("Password needs to be at least 8 characters.")
                 st.stop()
@@ -125,14 +122,11 @@ if st.session_state.show_sign_up_form:
                 st.error("PIN should be exactly 4 digits and contain only numbers.")
                 st.stop()
             else:
-                # Check if username already exists using a clean if statement
                 if username in st.session_state.accounts:
                     st.error("Username already taken! Choose another one.")
                 else:
-                    # Generates a random 10-digit account number
                     account_number = "".join([str(random.randint(0, 9)) for _ in range(10)])
 
-                    # Create the new account dictionary
                     st.session_state.accounts[username] = {
                         "firstname": firstname,
                         "middlename": middlename,
@@ -140,8 +134,8 @@ if st.session_state.show_sign_up_form:
                         "phonenumber": phonenumber,
                         "country": country,
                         "gender": gender,
-                        "password": hash_password(password), # Hashed Password!
-                        "pin": hash_pin(pin), #Hashed Pin
+                        "password": hash_password(password),
+                        "pin": hash_pin(pin),
                         "balance": 10000,
                         "account_no": account_number
                     }                    
@@ -149,22 +143,23 @@ if st.session_state.show_sign_up_form:
                     st.session_state.show_sign_up_form = False
                     st.rerun()
 
-        elif st.button("Cance"):
-            st.session_state.show_sign_up_form = False
 
-
-
-st.subheader("If you Have an Account Log in.")
-
-# 1. Initialize the login toggle state
+# ==================== LOG IN SECTION ====================
 if "show_log_in_form" not in st.session_state:
     st.session_state.show_log_in_form = False
 
-if st.button("Log In To Your Account"):
-    st.session_state.show_log_in_form = True
+if not st.session_state.show_log_in_form and not st.session_state.show_sign_up_form:
+    st.subheader("If you Have an Account Log in.")
+    if st.button("Log In To Your Account"):
+        st.session_state.show_log_in_form = True
+        st.rerun()
 
-# 2. Show the form if the switch is True
-if st.session_state.show_log_in_form: 
+if st.session_state.show_log_in_form:
+    # Cancel button placed outside the form to avoid layout errors
+    if st.button("❌ Cancel Login"):
+        st.session_state.show_log_in_form = False
+        st.rerun()
+
     with st.form("login_form"):
         st.write("Log In To Your Account.")
         logged_username = st.text_input("Input Your Username").strip()
@@ -173,26 +168,22 @@ if st.session_state.show_log_in_form:
         login_submitted = st.form_submit_button("Log in")
 
         if login_submitted:
-            # Check if username exists AND the hashed password matches the stored one
             if (logged_username in st.session_state.accounts and hash_password(logged_password) == st.session_state.accounts[logged_username]["password"]):
                 st.success(f"Log in Successful for {logged_username} !!")
-                
-                # Save who is logged in to show their dashboard next!
                 st.session_state.logged_in_user = logged_username
-                st.session_state.show_log_in_form = False # Hide form after login
+                st.session_state.show_log_in_form = False
                 st.rerun()
             else:
                 st.error("Invalid Username or Password")
 
+
+# ==================== DASHBOARD SECTION ====================
 if "logged_in_user" in st.session_state:
     user = st.session_state.accounts[st.session_state.logged_in_user]
 
     st.title(f"Welcome back, {user['firstname']}! 👋")
     st.write(f"Username: @{st.session_state.logged_in_user}")
-
-    # Display their newly generated 10-digit account number!
     st.info(f"Account Number: {user['account_no']}")
-    
     st.metric(label="Available Balance", value=f"${user['balance']:,.2f}")
 
     if st.button("Log Out"):
