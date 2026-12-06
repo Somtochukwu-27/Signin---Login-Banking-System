@@ -168,7 +168,6 @@ if st.session_state.show_log_in_form:
         login_submitted = st.form_submit_button("Log in")
 
         if login_submitted:
-            # Simple Admin Check
             if logged_username == "admin" and logged_password == "admin":
                 st.session_state.logged_in_user = "admin_mode"
                 st.session_state.show_log_in_form = False
@@ -188,7 +187,10 @@ if st.session_state.get("logged_in_user") == "admin_mode":
     st.title("🛠️ Admin Master Dashboard")
     st.success("Welcome, Admin!")
     st.subheader("Here are all the accounts created in the system:")
-    st.write(st.session_state.accounts)
+    if st.session_state.accounts == "" :
+        st.info("No accounts Yet")
+    else:
+        st.write(st.session_state.accounts)
 
     if st.button("Log Out Admin"):
         del st.session_state.logged_in_user
