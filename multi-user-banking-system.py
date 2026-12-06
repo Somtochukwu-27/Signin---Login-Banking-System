@@ -168,7 +168,7 @@ if st.session_state.show_log_in_form:
         login_submitted = st.form_submit_button("Log in")
 
         if login_submitted:
-            if logged_username == "admin" and logged_password == "admin":
+            if logged_username == "luffy" and logged_password == "i am going to be king of the pirates":
                 st.session_state.logged_in_user = "admin_mode"
                 st.session_state.show_log_in_form = False
                 st.rerun()
