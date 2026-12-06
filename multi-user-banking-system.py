@@ -24,13 +24,12 @@ if "show_sign_up_form" not in st.session_state:
     st.session_state.show_sign_up_form = False
 
 st.subheader("If you Don't have an Account Create One.")
-if not st.session_state.show_sign_up_form and not st.session_state.get("show_log_in_form"):
+if not st.session_state.show_sign_up_form and not st.session_state.get("show_log_in_form") and "logged_in_user" not in st.session_state:
     if st.button("Create an Account"):
-        st.session_state.show_sign_up_form = True
+        st.session_state.show_sign_up_form = not st.session_state.show_sign_up_form
         st.rerun()
 
 if st.session_state.show_sign_up_form:
-    # Cancel button placed outside the form to avoid layout errors
     if st.button("❌ Cancel Sign Up"):
         st.session_state.show_sign_up_form = False
         st.rerun()
@@ -137,7 +136,8 @@ if st.session_state.show_sign_up_form:
                         "password": hash_password(password),
                         "pin": hash_pin(pin),
                         "balance": 10000,
-                        "account_no": account_number
+                        "account_no": account_number,
+                        "transactions": []
                     }                    
                     st.success(f"Account successfully created for {username.title()}!")
                     st.session_state.show_sign_up_form = False
@@ -148,10 +148,11 @@ if st.session_state.show_sign_up_form:
 if "show_log_in_form" not in st.session_state:
     st.session_state.show_log_in_form = False
 
-if not st.session_state.show_log_in_form and not st.session_state.show_sign_up_form:
+if not st.session_state.show_log_in_form and not st.session_state.get("logged_in_user"):
     st.subheader("If you Have an Account Log in.")
+
     if st.button("Log In To Your Account"):
-        st.session_state.show_log_in_form = True
+        st.session_state.show_log_in_form = not st.session_state.show_log_in_form
         st.rerun()
 
 if st.session_state.show_log_in_form:
@@ -167,7 +168,13 @@ if st.session_state.show_log_in_form:
         login_submitted = st.form_submit_button("Log in")
 
         if login_submitted:
-            if (logged_username in st.session_state.accounts and hash_password(logged_password) == st.session_state.accounts[logged_username]["password"]):
+            # Simple Admin Check
+            if logged_username == "admin" and logged_password == "admin":
+                st.session_state.logged_in_user = "admin_mode"
+                st.session_state.show_log_in_form = False
+                st.rerun()
+
+            elif logged_username in st.session_state.accounts and hash_password(logged_password) == st.session_state.accounts[logged_username]["password"]:
                 st.success(f"Log in Successful for {logged_username} !!")
                 st.session_state.logged_in_user = logged_username
                 st.session_state.show_log_in_form = False
@@ -176,14 +183,158 @@ if st.session_state.show_log_in_form:
                 st.error("Invalid Username or Password")
 
 
-# ==================== DASHBOARD SECTION ====================
-if "logged_in_user" in st.session_state:
+# ==================== ADMIN DASHBOARD SECTION ====================
+if st.session_state.get("logged_in_user") == "admin_mode":
+    st.title("🛠️ Admin Master Dashboard")
+    st.success("Welcome, Admin!")
+    st.subheader("Here are all the accounts created in the system:")
+    st.write(st.session_state.accounts)
+
+    if st.button("Log Out Admin"):
+        del st.session_state.logged_in_user
+        st.rerun()
+
+
+# ==================== REGULAR USER DASHBOARD SECTION ====================
+if st.session_state.get("logged_in_user") and st.session_state.logged_in_user != "admin_mode":
     user = st.session_state.accounts[st.session_state.logged_in_user]
 
     st.title(f"Welcome back, {user['firstname']}! 👋")
     st.write(f"Username: @{st.session_state.logged_in_user}")
     st.info(f"Account Number: {user['account_no']}")
     st.metric(label="Available Balance", value=f"${user['balance']:,.2f}")
+
+    if "transfer_form" not in st.session_state:
+        st.session_state.transfer_form = False
+
+    if st.button("Transfer"):
+        st.session_state.transfer_form = not st.session_state.transfer_form
+        st.rerun()
+
+    if st.session_state.transfer_form:
+
+        if st.button("❌ Cancel Transfer"):
+            st.session_state.transfer_form = False
+            st.rerun()
+
+        with st.form("transfer form"):
+            st.write("Transfer")
+            recipient_account_no = st.text_input("Input the Recipient's Account Number").strip()
+            recipient_username = st.text_input("Recipient's Username").strip()
+            amount_str = st.text_input("Amount").strip()
+            pin = st.text_input("Pin", type="password").strip()
+
+            submitted = st.form_submit_button("Transfer")
+
+            if submitted:
+                try:
+                    amount = float(amount_str)
+                except ValueError:
+                    st.error("Please enter a valid number for the amount.")
+                    st.stop()
+
+                if recipient_username not in st.session_state.accounts:
+                    st.error("Username Does not Exist. Recheck Username.")
+                elif recipient_account_no != st.session_state.accounts[recipient_username]["account_no"]:
+                    st.error("Wrong Account Number.")
+                elif amount <= 0:
+                    st.error("Amount must be greater than zero.")
+                elif amount > user["balance"]:
+                    st.error("Insufficient Balance.")
+                elif hash_pin(pin) != user["pin"]:
+                    st.error("Invalid Pin.")
+                else:
+                    user["balance"] -= amount
+                    st.session_state.accounts[recipient_username]["balance"] += amount 
+                    user["transactions"].append(f"Transfer of {amount} to  @{recipient_username}")
+
+                    st.success(f"Transfer of ${amount:,.2f} successful to @{recipient_username}!")
+                    st.session_state.transfer_form = False
+                    st.rerun()
+
+    if "deposit_form" not in st.session_state:
+        st.session_state.deposit_form = False
+
+    if st.button("Deposit Money"):
+        st.session_state.deposit_form = not st.session_state.deposit_form
+        st.rerun()
+
+    if st.session_state.deposit_form:
+        if st.button("❌ Cancel Deposit"):
+            st.session_state.deposit_form = False
+            st.rerun()
+
+        with st.form("Deposit Form"):
+            st.write("Deposit Money Into Your Account")
+            amount_str = st.text_input("Amount")
+            pin = st.text_input("Pin")
+
+            submitted = st.form_submit_button("Deposit")
+
+            if submitted:
+                try:
+                    amount = float(amount_str)
+                except ValueError:
+                    st.error("Please enter a valid number for the amount.")
+                    st.stop()
+
+                if hash_pin(pin) != user["pin"]:
+                    st.error("Invalid Pin")
+                else:
+                    user["balance"] += amount
+                    st.success(f"{amount} Deposited Successfully to Your Account")
+                    user["transactions"].append(f"Deposited {amount}")
+                    st.session_state.deposit_form = False
+                    st.rerun()
+
+    if "withdraw_form" not in st.session_state:
+        st.session_state.withdraw_form = False
+
+    if st.button("Withdraw Money"):
+        st.session_state.withdraw_form = not st.session_state.withdraw_form
+        st.rerun()
+
+    if st.session_state.withdraw_form:
+        if st.button("❌ Cancel Withdrawal"):
+            st.session_state.withdraw_form = False
+            st.rerun()
+
+        with st.form("Withdraw Form"):
+            st.write("Withdraw Money From Your Account")
+            amount_str = st.text_input("Amount")
+            pin = st.text_input("Pin")
+
+            submitted = st.form_submit_button("Withdraw")
+
+            if submitted:
+                try:
+                    amount = float(amount_str)
+                except ValueError:
+                    st.error("Please enter a valid number for the amount.")
+                    st.stop()
+
+                if hash_pin(pin) != user["pin"]:
+                    st.error("Invalid Pin")
+                else:
+                    user["balance"] -= amount
+                    st.success(f"{amount} Successfully Withdrawn")
+                    user["transactions"].append(f"Withdrawal of {amount}")
+                    st.session_state.withdraw_form = False
+                    st.rerun()
+
+    if "show_history" not in st.session_state:
+        st.session_state.show_history = False
+
+    if st.button("View Transaction History"):
+        st.session_state.show_history = not st.session_state.show_history
+        st.rerun()
+    
+    if st.session_state.show_history:
+        st.subheader(" 📜 Transaction History")
+        if (user["transactions"]):
+            st.write(user["transactions"])
+        else:
+            st.info("No transactions yet.")
 
     if st.button("Log Out"):
         del st.session_state.logged_in_user
