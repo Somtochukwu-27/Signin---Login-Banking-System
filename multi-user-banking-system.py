@@ -1,10 +1,35 @@
 import streamlit as st
+import sqlite3 as sql
+import json as js
 import re
 import hashlib
 import random
 
-if "accounts" not in st.session_state:
-    st.session_state.accounts = {}
+DB_FILE = "bank.db"
+conn = sql.connect(DB_FILE)
+cursor = conn.cursor
+cursor.execute(
+    '''
+    CREATE TABLE IF NOT EXISTS account(
+        username TEXT PRIMARY KEY,
+        firstname TEXT,
+        middlename TEXT,
+        lastname TEXT,
+        phonenumber TEXT,
+        country TEXT,
+        gender TEXT,
+        password TEXT,
+        pin TEXT,
+        balance REAL,
+        account_no TEXT,
+        transactions TEXT
+    )
+    '''
+)
+
+conn.commit()
+conn.close()
+
 
 PASSWORD_SALT = "MySuperSecretBankSalt2026!"
 PIN_SALT = "MySuperSecretPinSalt2026!"
@@ -121,24 +146,27 @@ if st.session_state.show_sign_up_form:
                 st.error("PIN should be exactly 4 digits and contain only numbers.")
                 st.stop()
             else:
-                if username in st.session_state.accounts:
+                # Open database connection to check if username already exists
+                conn = sql.connect(DB_FILE)
+                cursor = conn.cursor()
+                cursor.execute("SELECT username FROM accounts WHERE username = ?", (username,))
+                existing_user = cursor.fetchone()
+
+                if existing_user:
                     st.error("Username already taken! Choose another one.")
+                    conn.close()
                 else:
                     account_number = "".join([str(random.randint(0, 9)) for _ in range(10)])
 
-                    st.session_state.accounts[username] = {
-                        "firstname": firstname,
-                        "middlename": middlename,
-                        "lastname": lastname,
-                        "phonenumber": phonenumber,
-                        "country": country,
-                        "gender": gender,
-                        "password": hash_password(password),
-                        "pin": hash_pin(pin),
-                        "balance": 10000,
-                        "account_no": account_number,
-                        "transactions": []
-                    }                    
+                    # Insert the new account directly into SQLite
+                    cursor.execute('''
+                        INSERT INTO accounts (username, firstname, middlename, lastname, phonenumber, country, gender, password, pin, balance, account_no, transactions)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (username, firstname, middlename, lastname, phonenumber, country, gender, hash_password(password), hash_pin(pin), 10000.0, account_number, "[]"))
+                    
+                    conn.commit()
+                    conn.close()
+
                     st.success(f"Account successfully created for {username.title()}!")
                     st.session_state.show_sign_up_form = False
                     st.rerun()
@@ -168,176 +196,165 @@ if st.session_state.show_log_in_form:
         login_submitted = st.form_submit_button("Log in")
 
         if login_submitted:
+            # Admin Check
             if logged_username == "luffy" and logged_password == "i am going to be king of the pirates":
                 st.session_state.logged_in_user = "admin_mode"
                 st.session_state.show_log_in_form = False
                 st.rerun()
 
-            elif logged_username in st.session_state.accounts and hash_password(logged_password) == st.session_state.accounts[logged_username]["password"]:
-                st.success(f"Log in Successful for {logged_username} !!")
-                st.session_state.logged_in_user = logged_username
-                st.session_state.show_log_in_form = False
-                st.rerun()
             else:
-                st.error("Invalid Username or Password")
+                hashed_login_pw = hash_password(logged_password)
+                
+                # Check SQLite database for the user
+                conn = sql.connect(DB_FILE)
+                cursor = conn.cursor()
+                cursor.execute("SELECT * FROM accounts WHERE username = ? AND password = ?", (logged_username, hashed_login_pw))
+                user_row = cursor.fetchone()
+                conn.close()
 
+                if user_row:
+                    st.success(f"Log in Successful for {logged_username} !!")
+                    st.session_state.logged_in_user = logged_username
+                    st.session_state.show_log_in_form = False
+                    st.rerun()
+                else:
+                    st.error("Invalid Username or Password")
 
-# ==================== ADMIN DASHBOARD SECTION ====================
-if st.session_state.get("logged_in_user") == "admin_mode":
-    st.title("🛠️ Admin Master Dashboard")
-    st.success("Welcome, Admin!")
-    st.subheader("Here are all the accounts created in the system:")
-    if st.session_state.accounts == "" :
-        st.info("No accounts Yet")
-    else:
-        st.write(st.session_state.accounts)
-
+# ==================== ADMIN DASHBOARD ====================
+if st.session_state.logged_in_user == "admin_mode":
+    st.subheader("👑 Admin Dashboard (Luffy Mode)")
     if st.button("Log Out Admin"):
-        del st.session_state.logged_in_user
+        st.session_state.logged_in_user = False
         st.rerun()
 
+    conn = sql.connect(DB_FILE)
+    df = pd.read_sql_query("SELECT username, firstname, lastname, phonenumber, country, balance, account_no FROM accounts", conn)
+    conn.close()
 
-# ==================== REGULAR USER DASHBOARD SECTION ====================
-if st.session_state.get("logged_in_user") and st.session_state.logged_in_user != "admin_mode":
-    user = st.session_state.accounts[st.session_state.logged_in_user]
+    st.write(f"Total Registered Users: {len(df)}")
+    st.dataframe(df)
 
-    st.title(f"Welcome back, {user['firstname']}! 👋")
-    st.write(f"Username: @{st.session_state.logged_in_user}")
-    st.info(f"Account Number: {user['account_no']}")
-    st.metric(label="Available Balance", value=f"${user['balance']:,.2f}")
 
-    if "transfer_form" not in st.session_state:
-        st.session_state.transfer_form = False
-
-    if st.button("Transfer"):
-        st.session_state.transfer_form = not st.session_state.transfer_form
-        st.rerun()
-
-    if st.session_state.transfer_form:
-
-        if st.button("❌ Cancel Transfer"):
-            st.session_state.transfer_form = False
-            st.rerun()
-
-        with st.form("transfer form"):
-            st.write("Transfer")
-            recipient_account_no = st.text_input("Input the Recipient's Account Number").strip()
-            recipient_username = st.text_input("Recipient's Username").strip()
-            amount_str = st.text_input("Amount").strip()
-            pin = st.text_input("Pin", type="password").strip()
-
-            submitted = st.form_submit_button("Transfer")
-
-            if submitted:
-                try:
-                    amount = float(amount_str)
-                except ValueError:
-                    st.error("Please enter a valid number for the amount.")
-                    st.stop()
-
-                if recipient_username not in st.session_state.accounts:
-                    st.error("Username Does not Exist. Recheck Username.")
-                elif recipient_account_no != st.session_state.accounts[recipient_username]["account_no"]:
-                    st.error("Wrong Account Number.")
-                elif amount <= 0:
-                    st.error("Amount must be greater than zero.")
-                elif amount > user["balance"]:
-                    st.error("Insufficient Balance.")
-                elif hash_pin(pin) != user["pin"]:
-                    st.error("Invalid Pin.")
-                else:
-                    user["balance"] -= amount
-                    st.session_state.accounts[recipient_username]["balance"] += amount 
-                    user["transactions"].append(f"Transfer of {amount} to  @{recipient_username}")
-
-                    st.success(f"Transfer of ${amount:,.2f} successful to @{recipient_username}!")
-                    st.session_state.transfer_form = False
-                    st.rerun()
-
-    if "deposit_form" not in st.session_state:
-        st.session_state.deposit_form = False
-
-    if st.button("Deposit Money"):
-        st.session_state.deposit_form = not st.session_state.deposit_form
-        st.rerun()
-
-    if st.session_state.deposit_form:
-        if st.button("❌ Cancel Deposit"):
-            st.session_state.deposit_form = False
-            st.rerun()
-
-        with st.form("Deposit Form"):
-            st.write("Deposit Money Into Your Account")
-            amount_str = st.text_input("Amount")
-            pin = st.text_input("Pin")
-
-            submitted = st.form_submit_button("Deposit")
-
-            if submitted:
-                try:
-                    amount = float(amount_str)
-                except ValueError:
-                    st.error("Please enter a valid number for the amount.")
-                    st.stop()
-
-                if hash_pin(pin) != user["pin"]:
-                    st.error("Invalid Pin")
-                else:
-                    user["balance"] += amount
-                    st.success(f"{amount} Deposited Successfully to Your Account")
-                    user["transactions"].append(f"Deposited {amount}")
-                    st.session_state.deposit_form = False
-                    st.rerun()
-
-    if "withdraw_form" not in st.session_state:
-        st.session_state.withdraw_form = False
-
-    if st.button("Withdraw Money"):
-        st.session_state.withdraw_form = not st.session_state.withdraw_form
-        st.rerun()
-
-    if st.session_state.withdraw_form:
-        if st.button("❌ Cancel Withdrawal"):
-            st.session_state.withdraw_form = False
-            st.rerun()
-
-        with st.form("Withdraw Form"):
-            st.write("Withdraw Money From Your Account")
-            amount_str = st.text_input("Amount")
-            pin = st.text_input("Pin")
-
-            submitted = st.form_submit_button("Withdraw")
-
-            if submitted:
-                try:
-                    amount = float(amount_str)
-                except ValueError:
-                    st.error("Please enter a valid number for the amount.")
-                    st.stop()
-
-                if hash_pin(pin) != user["pin"]:
-                    st.error("Invalid Pin")
-                else:
-                    user["balance"] -= amount
-                    st.success(f"{amount} Successfully Withdrawn")
-                    user["transactions"].append(f"Withdrawal of {amount}")
-                    st.session_state.withdraw_form = False
-                    st.rerun()
-
-    if "show_history" not in st.session_state:
-        st.session_state.show_history = False
-
-    if st.button("View Transaction History"):
-        st.session_state.show_history = not st.session_state.show_history
-        st.rerun()
+# ==================== REGULAR USER DASHBOARD ====================
+if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin_mode":
+    current_user = st.session_state.logged_in_user
     
-    if st.session_state.show_history:
-        st.subheader(" 📜 Transaction History")
-        if (user["transactions"]):
-            st.write(user["transactions"])
+    # Fetch user data directly from database
+    conn = sql.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute("SELECT firstname, lastname, balance, account_no, pin, transactions FROM accounts WHERE username = ?", (current_user,))
+    user_data = cursor.fetchone()
+    conn.close()
+
+    if user_data:
+        firstname, lastname, balance, account_no, stored_pin, transactions_json = user_data
+        transactions_list = js.loads(transactions_json) if transactions_json else []
+
+        st.success(f"Welcome back, {firstname.title()} {lastname.title()}!")
+        st.write(f"**Account Number:** {account_no}")
+        st.write(f"**Current Balance:** ${balance:,.2f}")
+
+        if st.button("Log Out"):
+            st.session_state.logged_in_user = False
+            st.rerun()
+
+        tab1, tab2, tab3 = st.tabs(["Deposit", "Withdraw", "Transfer"])
+
+        # --- DEPOSIT TAB ---
+        with tab1:
+            st.subheader("Deposit Funds")
+            dep_amount = st.number_input("Amount to Deposit", min_value=1.0, step=10.0, key="dep_amt")
+            dep_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="dep_pin").strip()
+            
+            if st.button("Confirm Deposit"):
+                if hash_pin(dep_pin) != stored_pin:
+                    st.error("Incorrect PIN.")
+                else:
+                    new_balance = balance + dep_amount
+                    transactions_list.append(f"Deposited ${dep_amount:,.2f}")
+                    
+                    conn = sql.connect(DB_FILE)
+                    cursor = conn.cursor()
+                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
+                                   (new_balance, js.dumps(transactions_list), current_user))
+                    conn.commit()
+                    conn.close()
+                    
+                    st.success(f"Successfully deposited ${dep_amount:,.2f}!")
+                    st.rerun()
+
+        # --- WITHDRAW TAB ---
+        with tab2:
+            st.subheader("Withdraw Funds")
+            wit_amount = st.number_input("Amount to Withdraw", min_value=1.0, step=10.0, key="wit_amt")
+            wit_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="wit_pin").strip()
+            
+            if st.button("Confirm Withdrawal"):
+                if hash_pin(wit_pin) != stored_pin:
+                    st.error("Incorrect PIN.")
+                elif wit_amount > balance:
+                    st.error("Insufficient funds.")
+                else:
+                    new_balance = balance - wit_amount
+                    transactions_list.append(f"Withdrew ${wit_amount:,.2f}")
+                    
+                    conn = sql.connect(DB_FILE)
+                    cursor = conn.cursor()
+                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
+                                   (new_balance, js.dumps(transactions_list), current_user))
+                    conn.commit()
+                    conn.close()
+                    
+                    st.success(f"Successfully withdrew ${wit_amount:,.2f}!")
+                    st.rerun()
+
+        # --- TRANSFER TAB ---
+        with tab3:
+            st.subheader("Transfer Funds")
+            rec_acc = st.text_input("Recipient Account Number").strip()
+            tra_amount = st.number_input("Amount to Transfer", min_value=1.0, step=10.0, key="tra_amt")
+            tra_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="tra_pin").strip()
+            
+            if st.button("Confirm Transfer"):
+                if hash_pin(tra_pin) != stored_pin:
+                    st.error("Incorrect PIN.")
+                elif tra_amount > balance:
+                    st.error("Insufficient funds.")
+                elif rec_acc == account_no:
+                    st.error("You cannot transfer money to yourself.")
+                else:
+                    conn = sql.connect(DB_FILE)
+                    cursor = conn.cursor()
+                    cursor.execute("SELECT username, balance, transactions FROM accounts WHERE account_no = ?", (rec_acc,))
+                    recipient_row = cursor.fetchone()
+                    
+                    if not recipient_row:
+                        st.error("Recipient account number not found.")
+                        conn.close()
+                    else:
+                        rec_username, rec_balance, rec_trans_json = recipient_row
+                        rec_trans_list = js.loads(rec_trans_json) if rec_trans_json else []
+                        
+                        new_sender_balance = balance - tra_amount
+                        transactions_list.append(f"Transferred ${tra_amount:,.2f} to {rec_acc}")
+                        
+                        new_rec_balance = rec_balance + tra_amount
+                        rec_trans_list.append(f"Received ${tra_amount:,.2f} from {account_no}")
+                        
+                        cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
+                                       (new_sender_balance, js.dumps(transactions_list), current_user))
+                        cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
+                                       (new_rec_balance, js.dumps(rec_trans_list), rec_username))
+                        
+                        conn.commit()
+                        conn.close()
+                        
+                        st.success(f"Successfully transferred ${tra_amount:,.2f}!")
+                        st.rerun()
+
+        # --- TRANSACTION HISTORY ---
+        st.subheader("Transaction History")
+        if transactions_list:
+            st.write(list(reversed(transactions_list)))
         else:
             st.info("No transactions yet.")
-
-    if st.button("Log Out"):
-        del st.session_state.logged_in_user
-        st.rerun()
