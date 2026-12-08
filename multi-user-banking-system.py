@@ -8,10 +8,10 @@ import pandas as pd
 
 DB_FILE = "bank.db"
 conn = sql.connect(DB_FILE)
-cursor = conn.cursor
+cursor = conn.cursor()
 cursor.execute(
     '''
-    CREATE TABLE IF NOT EXISTS account(
+    CREATE TABLE IF NOT EXISTS accounts(
         username TEXT PRIMARY KEY,
         firstname TEXT,
         middlename TEXT,
