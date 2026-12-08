@@ -263,7 +263,7 @@ if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin
         # --- DEPOSIT TAB ---
         with tab1:
             st.subheader("Deposit Funds")
-            dep_amount = st.number_input("Amount to Deposit", min_value=1.0, step=10.0, key="dep_amt")
+            dep_amount = st.number_input("Amount to Deposit", min_value=50.0, step=100.0, key="dep_amt")
             dep_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="dep_pin").strip()
             
             if st.button("Confirm Deposit"):
@@ -275,8 +275,7 @@ if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin
                     
                     conn = sql.connect(DB_FILE)
                     cursor = conn.cursor()
-                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
-                                   (new_balance, js.dumps(transactions_list), current_user))
+                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", (new_balance, js.dumps(transactions_list), current_user))
                     conn.commit()
                     conn.close()
                     
@@ -286,7 +285,7 @@ if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin
         # --- WITHDRAW TAB ---
         with tab2:
             st.subheader("Withdraw Funds")
-            wit_amount = st.number_input("Amount to Withdraw", min_value=1.0, step=10.0, key="wit_amt")
+            wit_amount = st.number_input("Amount to Withdraw", min_value=50.0, step=100.0, key="wit_amt")
             wit_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="wit_pin").strip()
             
             if st.button("Confirm Withdrawal"):
@@ -300,8 +299,7 @@ if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin
                     
                     conn = sql.connect(DB_FILE)
                     cursor = conn.cursor()
-                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", 
-                                   (new_balance, js.dumps(transactions_list), current_user))
+                    cursor.execute("UPDATE accounts SET balance = ?, transactions = ? WHERE username = ?", (new_balance, js.dumps(transactions_list), current_user))
                     conn.commit()
                     conn.close()
                     
@@ -312,7 +310,7 @@ if st.session_state.logged_in_user and st.session_state.logged_in_user != "admin
         with tab3:
             st.subheader("Transfer Funds")
             rec_acc = st.text_input("Recipient Account Number").strip()
-            tra_amount = st.number_input("Amount to Transfer", min_value=1.0, step=10.0, key="tra_amt")
+            tra_amount = st.number_input("Amount to Transfer", min_value=50.0, step=100.0, key="tra_amt")
             tra_pin = st.text_input("Enter 4-Digit PIN", max_chars=4, type="password", key="tra_pin").strip()
             
             if st.button("Confirm Transfer"):
