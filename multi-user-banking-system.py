@@ -50,7 +50,7 @@ if "show_sign_up_form" not in st.session_state:
     st.session_state.show_sign_up_form = False
 
 st.subheader("If you Don't have an Account Create One.")
-if not st.session_state.show_sign_up_form and not st.session_state.get("show_log_in_form") and "logged_in_user" not in st.session_state:
+if not st.session_state.show_sign_up_form and not st.session_state.get("show_log_in_form") and not st.session_state.get("logged_in_user"):
     if st.button("Create an Account"):
         st.session_state.show_sign_up_form = not st.session_state.show_sign_up_form
         st.rerun()
@@ -222,6 +222,8 @@ if st.session_state.show_log_in_form:
                     st.error("Invalid Username or Password")
 
 # ==================== ADMIN DASHBOARD ====================
+if "logged_in_user" not in st.session_state:
+    st.session_state.logged_in_user = False
 if st.session_state.logged_in_user == "admin_mode":
     st.subheader("👑 Admin Dashboard (Luffy Mode)")
     if st.button("Log Out Admin"):
