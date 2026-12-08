@@ -4,6 +4,7 @@ import json as js
 import re
 import hashlib
 import random
+import pandas as pd
 
 DB_FILE = "bank.db"
 conn = sql.connect(DB_FILE)
